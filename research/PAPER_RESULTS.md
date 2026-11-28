@@ -1,4 +1,4 @@
-# CarbonX research version: results for the paper
+# CarbonX paper version: results for the paper
 
 Every number here comes from a script in this repository. Re-run the scripts to reproduce it:
 
@@ -49,15 +49,18 @@ asserts this identity for every station.
   absolute surpluses against 46 intensity surpluses).
 - Figures: `fig_output_vs_intensity_r02.png` and `fig_output_vs_intensity_r15.png`.
 
-**In the app.** The Energy sector uses the intensity rule. Production is stored in `Output_Record`, and the
-trigger, wallet and report share one view, `Credit_By_Period`. The `/intensity` page shows each station's
-baseline, target and actual intensity next to both credits and the output effect.
-`migrate_intensity.py` verifies every station against the formula above.
+**In the app.** `scripts/import_cea.py` imports the 217 stations with data for FY 2023-24 and a later year as
+*reported* establishments in the sector "Thermal Power (CEA)". That sector uses the intensity rule (`Sector_Basis`) with a
+2% target (`--target` to change it). Net generation is stored per compliance year in `Output_Record`. Each station's CO₂
+goes through the normal pipeline: activity record, then lineage record, then review, then four-eyes issuance. The yearly
+neutrality cycle, issuance eligibility, report, risk score and agent all read the same allowance
+(`compliance.allowance_detail`). The `/intensity` page reproduces the E1 row for r = 2% exactly
+(141 vs 51 stations; 85,091,897 t vs 7,277,803 t), and `tests/test_paper_version.py` checks this.
 
 **Caveats to state.**
 - Power generation is not a CCTS obligated sector. The CCTS targets cover industries such as cement,
   aluminium, chlor-alkali, pulp & paper, refineries, petrochemicals and textiles.
-- The 15% target in the app is illustrative and is not a notified target.
+- The 2% target in the app is illustrative and is not a notified target.
 - CEA station data are supplied by the utilities. The CEA disclaimer limits use to "general information,
   planning and policy analysis".
 
@@ -94,10 +97,11 @@ split-conformal 90% interval. The published split (seeds 42/43/44) is **reproduc
 - The conservative baseline cuts over-crediting about eightfold, but under-credits real reductions by
   roughly 60% more tonnes. That trade-off is a design choice and should be presented as one.
 
-**In the app.** The benchmark stays an exploratory review flag by default. Setting `benchmark_cap` to 1 in
-`Settings` caps a year's *surplus* at (lower bound − recorded emissions). It never changes a deficit. It is
-off by default because the model is NYC-trained and not validated for Indian establishments. With the cap
-off, the original guarantee holds that "a benchmark never changes credits", and a test enforces it.
+**In the app.** `/benchmark` runs the model and can save the result against an establishment and compliance year
+(`Benchmark_Prediction`). `/benchmark/model` shows this table and the per-type coverage. With `CARBONX_BENCHMARK_CAP=1`,
+a saved benchmark caps that year's *issuable surplus* at floor((lower bound − emissions) / 1 t). It never changes a
+deficit. The cap is off by default because the model is NYC-trained and not validated for Indian establishments.
+With it off, a benchmark never changes credits, and a test enforces both behaviours.
 
 ## Policy grounding (cite primary sources before submission)
 
@@ -105,8 +109,15 @@ off, the original guarantee holds that "a benchmark never changes credits", and 
   FY 2023-24 as the baseline year and 2025-26 and 2026-27 as the first compliance years.
 - Entities that beat their target earn Carbon Credit Certificates. Entities that miss it must surrender
   credits to cover the shortfall.
-- The penalty in the app (2 × average traded price per uncovered tonne) follows what was reported for the
+- The penalty in the app (2 × the recent volume-weighted trade price per missing credit, `CARBONX_PENALTY_MULTIPLE`) follows what was reported for the
   2025 draft GEI target rules. Confirm it against the final notified rules (MoEFCC, Gazette) before citing.
+- Compliance years in the app run April to March and are named by the year they end in (2026 = FY 2025-26), as in the
+  CEA database and the CCTS (`CARBONX_YEAR_START_MONTH`, default 4).
+
+Secondary sources used so far (replace with the Gazette notifications where possible):
+ICAP, *Indian Carbon Credit Trading Scheme* (icapcarbonaction.com/en/node/1140); Down To Earth, *India sets first-ever GHG
+emission intensity targets under CCTS*; Argus Media, *India consults industries on emission intensity targets* (23 April 2025);
+Columbia CGEP, *India* (energypolicy.columbia.edu/publications/india/).
 
 ## Threats to validity
 

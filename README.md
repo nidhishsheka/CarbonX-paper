@@ -1,3 +1,42 @@
+# CarbonX (paper version)
+
+> **This is the paper version.** It is a separate copy of CarbonX Phase 16 for the research paper, with the research
+> work merged in. It is not Phase 17, and the main line continues separately. Results, numbers and caveats are in
+> **[research/PAPER_RESULTS.md](research/PAPER_RESULTS.md)**.
+
+## What the paper version adds to Phase 16
+
+| Addition | Where | Default |
+|---|---|---|
+| Compliance years run April to March, named by the year they end in (2026 = FY 2025-26), as in CEA and the CCTS | `app/services/fiscal.py` | `CARBONX_YEAR_START_MONTH=4` (1 = calendar years, as in the main line) |
+| Crediting basis per sector: *absolute* (baseline x (1 - r)) or *intensity* (baseline intensity x (1 - r) x output) | `Sector_Basis`, `Output_Record`, `compliance.allowance_detail` | Sectors not listed stay absolute |
+| Output records per compliance year (needed by intensity sectors; history kept, closed years locked) | `/output` | - |
+| 217 real Indian power stations (CEA CO2 Baseline Database v22.0) as reported establishments, intensity-credited | `scripts/import_cea.py`, `app/services/cea.py` | 2% illustrative target |
+| CEA weighted-average grid factor as the active Electricity factor (0.6751 kg/kWh, FY 2025-26) | `scripts/import_cea.py` | on (`--no-grid` to skip) |
+| Intensity vs absolute comparison with the output effect | `/intensity` | - |
+| NYC LL84 peer benchmark (CatBoost + conformal 90% range), saved per establishment and year; model card | `/benchmark`, `/benchmark/model` | review aid only |
+| Benchmark cap on issuable surplus | `CARBONX_BENCHMARK_CAP=1` | off |
+| Penalty multiple | `CARBONX_PENALTY_MULTIPLE` | 2 (main line: 1.5) |
+| Paper experiments E1 (CEA absolute vs intensity) and E2 (benchmark over 21 splits), the faculty's scripts and data | `research/` | - |
+
+## Run the paper version (every feature)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 data/simulate_all.py --out cc_full.db --plants 120 --days 720 --force --admin-password "admin-pass-12345"
+python3 scripts/import_cea.py --db cc_full.db          # real CEA stations + grid factor (about 5 s)
+CARBONX_DB=cc_full.db python3 wsgi.py                  # http://127.0.0.1:5000, log in as admin
+python3 -m app.platform.worker --db cc_full.db         # second terminal: reminders, alerts, auctions, anchoring
+python3 research/cea_intensity_experiment.py           # E1 (seconds)
+python3 research/nyc_repeated_splits.py --splits 20    # E2 (about 6 minutes)
+python3 -m pytest tests -q                             # the suite (inherited tests run in calendar mode; see tests/conftest.py)
+```
+
+The sections below are the main line's README, unchanged. Where they say "calendar year" or "31 December", read "compliance year" and "the end of the compliance year".
+
+---
+
 # CarbonX
 
 Carbon emission tracking + carbon-credit marketplace (Flask, SQLite, scikit-learn).
