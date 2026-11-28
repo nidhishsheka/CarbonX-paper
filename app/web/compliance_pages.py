@@ -10,7 +10,8 @@ from ..services import compliance as K
 bp = Blueprint("compliance_pages", __name__)
 
 STATUS_LABEL = {"neutral": "Carbon neutral", "compliant": "Compliant", "open": "Deficit to cover", "overdue": "Overdue", "non_compliant": "Not compliant",
-                "no_report": "No figures reported", "no_baseline": "No baseline set", "no_data": "No figures yet"}
+                "no_report": "No figures reported", "no_baseline": "No baseline set", "no_data": "No figures yet",
+                "no_output": "Output missing"}
 
 
 def _year():

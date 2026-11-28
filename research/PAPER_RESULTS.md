@@ -1,0 +1,117 @@
+# CarbonX research version: results for the paper
+
+Every number here comes from a script in this repository. Re-run the scripts to reproduce it:
+
+| Experiment | Script | Output folder | Runtime |
+|---|---|---|---|
+| E1 Absolute vs intensity baselines on CEA stations | `research/cea_intensity_experiment.py` | `research/intensity_results/` | ~2 s |
+| E2 Robustness of the NYC peer benchmark (repeated splits) | `research/nyc_repeated_splits.py --splits 20` | `research/robustness_results/` | ~6 min |
+| Original single-split benchmark (faculty) | `research/train_government.py` | `research/government_results/` | ~20 s |
+
+Data: CEA CO2 Baseline Database for the Indian Power Sector v22.0 (SHA-256 `f2341efe…eb4860`), and NYC LL84
+building disclosures for report year 2024 (checksums in `research/data/dataset_checksums.json`).
+
+---
+
+## E1. Absolute baselines credit lower output, not cleaner output
+
+**Setup.** All 214 grid-connected stations that report positive net generation and CO2 in both FY 2023-24
+(the baseline) and FY 2025-26. FY 2023-24 is also the CCTS baseline year. Each station's target is a
+reduction r applied to one of two baselines:
+
+- Absolute rule (original CarbonX): C_abs = (1 − r)·E_b − E_a
+- Intensity rule (CCTS-style): C_int = ((1 − r)·I_b − I_a)·Q_a, with I = E/Q
+
+Here E is absolute CO2 (t) and Q is net generation (MWh). The two rules differ by an exact identity:
+
+  C_abs − C_int = (1 − r)·I_b·(Q_b − Q_a)   (the *output effect*)
+
+The output effect is credit awarded for generating less, however cleanly the station ran. The script
+asserts this identity for every station.
+
+**Results, FY 2023-24 → FY 2025-26** (`intensity_results/summary.csv`):
+
+| Target r | Surplus, absolute | Surplus, intensity | Surplus only under absolute | Credits issued, absolute (Mt) | Credits issued, intensity (Mt) | Share of absolute credits from output effect |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0% | 151 | 102 | 81 | 102.19 | 14.48 | 91.6% |
+| 2% | 141 | 51 | 114 | 85.09 | 7.28 | 95.2% |
+| 5% | 115 | 16 | 107 | 63.46 | 3.01 | 97.6% |
+| 10% | 73 | 5 | 69 | 36.23 | 0.79 | 99.2% |
+| 15% | 43 | 1 | 43 | 23.32 | 0.17 | 100.0% |
+
+- At r = 2% (close to notified CCTS cuts), the 141 stations in absolute surplus had a median
+  **−11.7% change in generation and +0.4% change in CO2 intensity**. They became slightly dirtier per MWh and
+  still earned credits.
+- Total generation of these 214 stations fell 5.0%. Demand is met by the grid as a whole, so output a
+  station does not generate is largely generated elsewhere. The absolute rule credits this shifted
+  generation as if it were a reduction, which is leakage.
+- The FY 2024-25 robustness check shows the same pattern (`summary.csv`, 217 stations; at r = 2%, 90
+  absolute surpluses against 46 intensity surpluses).
+- Figures: `fig_output_vs_intensity_r02.png` and `fig_output_vs_intensity_r15.png`.
+
+**In the app.** The Energy sector uses the intensity rule. Production is stored in `Output_Record`, and the
+trigger, wallet and report share one view, `Credit_By_Period`. The `/intensity` page shows each station's
+baseline, target and actual intensity next to both credits and the output effect.
+`migrate_intensity.py` verifies every station against the formula above.
+
+**Caveats to state.**
+- Power generation is not a CCTS obligated sector. The CCTS targets cover industries such as cement,
+  aluminium, chlor-alkali, pulp & paper, refineries, petrochemicals and textiles.
+- The 15% target in the app is illustrative and is not a notified target.
+- CEA station data are supplied by the utilities. The CEA disclaimer limits use to "general information,
+  planning and policy analysis".
+
+## E2. The peer benchmark over 21 property-disjoint splits
+
+**Setup.** The pipeline is identical to `train_government.py`: same cleaning (12,183 properties), the same
+15/10/15% test, calibration and validation partitions, hyperparameters tuned per split on validation, and a
+split-conformal 90% interval. The published split (seeds 42/43/44) is **reproduced exactly**, with MAE
+194.36 t and coverage 87.69%. Twenty further splits use seeds 1000 onwards.
+
+**Results, 20 additional splits** (mean ± sd, with [min, max]; from `robustness_results/summary.json`):
+
+| Metric | Value |
+|---|---|
+| CatBoost MAE (tCO2e) | 188.0 ± 14.5 [162.2, 214.4] |
+| CatBoost R² | 0.736 ± 0.065 [0.564, 0.847] |
+| Random forest MAE (tCO2e) | 196.1 ± 17.5 |
+| Median baseline MAE (tCO2e) | 430.1 ± 27.5 |
+| CatBoost better than random forest | 18 of 20 splits |
+| 90% interval coverage | 89.8% ± 1.1% [87.7%, 92.6%] |
+| Splits with coverage below 90% | 12 of 20 |
+| Mean interval width (tCO2e) | 898 ± 56 |
+| Over-credited share at 0% true reduction, point baseline | 45.6% ± 1.4% |
+| Over-credited share at 0% true reduction, conservative (lower-bound) baseline | 5.7% ± 0.6% |
+| Under-credited tonnes at 10% true reduction, point → conservative | 68.4k → 108.9k t |
+
+- The published 87.7% coverage sits at the low end of the range. On average the interval achieves its
+  nominal 90%, so the published split was unfavourable rather than the method being miscalibrated.
+- **Coverage is marginal, not per property type** (`subgroup_coverage.csv`, pooled over 21 splits,
+  types with ≥ 50 test rows). Multifamily housing reaches 93.7% and K-12 schools 96.3%. Several types fall
+  far short: hospitals 45%, parking 52%, **manufacturing/industrial plants 60%**, non-refrigerated warehouses
+  61%. Industrial sites are the ones an Indian deployment would care about most, and they are where the
+  interval is least reliable. Conditional (per-type, Mondrian) conformal calibration is the obvious next step.
+- The conservative baseline cuts over-crediting about eightfold, but under-credits real reductions by
+  roughly 60% more tonnes. That trade-off is a design choice and should be presented as one.
+
+**In the app.** The benchmark stays an exploratory review flag by default. Setting `benchmark_cap` to 1 in
+`Settings` caps a year's *surplus* at (lower bound − recorded emissions). It never changes a deficit. It is
+off by default because the model is NYC-trained and not validated for Indian establishments. With the cap
+off, the original guarantee holds that "a benchmark never changes credits", and a test enforces it.
+
+## Policy grounding (cite primary sources before submission)
+
+- The CCTS compliance mechanism sets GHG emission-intensity targets per obligated entity, with
+  FY 2023-24 as the baseline year and 2025-26 and 2026-27 as the first compliance years.
+- Entities that beat their target earn Carbon Credit Certificates. Entities that miss it must surrender
+  credits to cover the shortfall.
+- The penalty in the app (2 × average traded price per uncovered tonne) follows what was reported for the
+  2025 draft GEI target rules. Confirm it against the final notified rules (MoEFCC, Gazette) before citing.
+
+## Threats to validity
+
+- **E1** uses one country's power sector, two compliance years, station-level totals and utility-reported
+  data. It measures how much credit each rule assigns; it cannot measure true abatement.
+- **E2** is cross-sectional, for one year and one city, using self-reported data. It has no future-year
+  test, and coverage is marginal only.
+- Credits in the app are simulated. There is no registry, verifier or approved methodology.

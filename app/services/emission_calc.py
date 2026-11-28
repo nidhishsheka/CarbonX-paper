@@ -19,6 +19,7 @@ import json
 from .. import dialect
 from ..twin import specs as S
 from ..twin.accounting import Activity, emissions
+from . import fiscal
 from . import ops
 
 LEGACY_METHOD = "legacy-trigger-1"
@@ -302,7 +303,8 @@ def _filters(est_id, year, state):
     if est_id is not None:
         where.append("est_id = ?"); args.append(est_id)
     if year:
-        where.append("SUBSTR(period, 1, 4) = ?"); args.append(str(year))
+        sql, ps = fiscal.sql_filter(year)
+        where.append(sql); args.extend(ps)
     if state:
         if state not in STATES:
             raise ReviewError("unknown state")
@@ -332,8 +334,9 @@ def state_counts(conn, est_id=None, year=None):
 def attach_evidence_bulk(conn, est_id, year, description, sha256, attached_by):
     """One document that backs every figure of an establishment and year that has no evidence yet (an audit report, an annual invoice pack).
     Returns how many figures it was attached to. The caller commits."""
-    ids = [r[0] for r in conn.execute("SELECT calc_id FROM (" + _STATE_SQL + ") q WHERE est_id = ? AND SUBSTR(period, 1, 4) = ? AND state = 'no_evidence' ORDER BY calc_id",
-                                      (est_id, str(year))).fetchall()]
+    sql, ps = fiscal.sql_filter(year)
+    ids = [r[0] for r in conn.execute("SELECT calc_id FROM (" + _STATE_SQL + ") q WHERE est_id = ? AND " + sql + " AND state = 'no_evidence' ORDER BY calc_id",
+                                      (est_id, *ps)).fetchall()]
     for cid in ids:
         attach_evidence(conn, cid, description, sha256, attached_by)
     return len(ids)

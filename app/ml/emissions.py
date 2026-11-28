@@ -10,7 +10,8 @@ ignored (and counted). Mixed formats: the dominant one is used.
 Limit logic mirrors the app's own definition (Carbon_Report_View): credit = allowed limit minus
 TOTAL emissions recorded so far, so a "breach" is when cumulative emissions cross the limit.
 
-With annual=True (what the platform uses) the limit is the ANNUAL allowance and the running total restarts every 1 January: actual_total is
+With annual=True (what the platform uses) the limit is the ANNUAL allowance and the running total restarts when the compliance year turns (1 January in
+calendar mode, 1 April in the paper version's default fiscal mode): actual_total is
 the emissions of the year the series ends in, monthly steps add to it until the year turns and then count from zero for the new year, and
 a yearly series compares each projected year with the allowance on its own. That matches the carbon-neutrality cycle, where a company is
 neutral for a year or it is not, and it does not add old years to new ones.
@@ -79,13 +80,17 @@ def forecast_series(periods, values, actual_total, allowed_limit, horizon=HORIZO
     steps = []
     cumulative = actual_total
     breach_in = 0 if already_over else None
-    last_year = int(t[-1]) // 12 if kind == "month" else int(t[-1])
+    from ..services import fiscal                              # the year turns when the COMPLIANCE year turns (April in the paper version)
+
+    def year_of(ti):
+        return fiscal.year_of_month(int(ti) // 12, int(ti) % 12 + 1) if kind == "month" else int(ti)
+    last_year = year_of(t[-1])
     for k in range(1, horizon + 1):
         tk = t[-1] + k
         yhat = max(0.0, float(intercept + slope * tk))
         half = tcrit * sigma * np.sqrt(1 + 1 / n + (tk - t.mean()) ** 2 / sxx)
         if annual:
-            this_year = int(tk) // 12 if kind == "month" else int(tk)
+            this_year = year_of(tk)
             if this_year != last_year:                       # a new year: its own allowance, its own running total
                 cumulative, last_year = 0.0, this_year
         cumulative += yhat

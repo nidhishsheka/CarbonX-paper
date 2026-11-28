@@ -35,6 +35,10 @@ def create_app(config=None, service="all"):
         if request.method == "POST" and request.path.startswith("/accounting/") and request.path.endswith("/evidence-file"):
             request.max_content_length = MAX_BYTES + 200_000
 
+    from .services import fiscal
+    app.jinja_env.filters["fy"] = fiscal.label            # compliance-year label: 2026 -> 'FY 2025-26' (paper version)
+    app.jinja_env.globals["fiscal_note"] = fiscal.describe
+
     init_db(app)
     init_auth(app)
     if service not in ("all", "api"):

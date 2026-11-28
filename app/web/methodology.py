@@ -17,4 +17,4 @@ def methodology():
     finally:
         conn.close()
     return render_template("methodology.html", factors=facs, illustrative=sum(1 for f in facs if f["illustrative"]), grace=K.GRACE_DAYS,
-                           multiple=K.PENALTY_MULTIPLE, twin_method=EC.TWIN_METHOD, legacy_method=EC.LEGACY_METHOD)
+                           multiple=K.penalty_multiple(), twin_method=EC.TWIN_METHOD, legacy_method=EC.LEGACY_METHOD)

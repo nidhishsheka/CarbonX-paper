@@ -52,7 +52,7 @@
                         <strong>{{ r.name }}</strong>
                     </td>
 
-                    <td>{{ r.year or 'All years' }}</td>
+                    <td>{{ r.year|fy if r.year else 'All years' }}</td>
 
                     <td>
                         {{ r.baseline }} kg CO₂
@@ -67,7 +67,7 @@
                     </td>
 
                     <td>
-                        {{ r.allowed }} kg CO₂
+                        {% if r.allowed is none %}–{% else %}{{ r.allowed }} kg CO₂{% if r.basis == 'intensity' %} <span class="small muted">(intensity)</span>{% endif %}{% endif %}
                     </td>
 
                     <td>

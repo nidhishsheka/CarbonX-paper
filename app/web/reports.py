@@ -22,6 +22,8 @@ def report():
         av = views[r["est_id"]]
         if r["activity_count"] == 0 and not av["records"]:
             credit, actual, allowed, status, year = 0, "No activity", r["allowed_limit"], "No Activity", None
+        elif av["records"] and av["position"]["status"] == "no_output":   # intensity sector without output: no allowance yet
+            actual, allowed, year, credit, status = av["actual_kg"], None, av["year"], 0, "Output missing"
         elif av["records"]:                       # the year in focus: this year's emissions against this year's allowance
             actual, allowed, year = av["actual_kg"], av["allowed_kg"], av["year"]
             credit = (allowed - actual) / 1000.0
@@ -32,7 +34,7 @@ def report():
             status = "Surplus" if credit > 0 else "Deficit" if credit < 0 else "Neutral"
 
         data.append({
-            "name": r["est_name"], "sector": r["sector"], "year": year,
+            "name": r["est_name"], "sector": r["sector"], "year": year, "basis": av["position"]["basis"],
             "reduction": r["reduction_percent"] or 0,
             "baseline": r["baseline_emission_kg"], "allowed": allowed,
             "actual": actual, "credit": round(credit, 2), "status": status,

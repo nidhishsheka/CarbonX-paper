@@ -31,13 +31,19 @@
 <section class="sheet" aria-labelledby="m-neut">
     <div class="card-header"><h2 id="m-neut">Carbon neutrality each year</h2></div>
     <ol>
-        <li><b>Allowance.</b> Each establishment's baseline emissions, reduced by its sector's reduction percentage, give the allowance for a calendar year.</li>
+        <li><b>Compliance year.</b> {{ fiscal_note() }}</li>
+        <li><b>Allowance.</b> Most sectors use the <em>absolute</em> rule: baseline emissions reduced by the sector's reduction percentage.
+            Sectors marked <em>intensity</em> use the CCTS-style rule: baseline intensity (baseline emissions &divide; baseline-year output), reduced by the
+            same percentage, multiplied by the year's output. Credits then reward producing cleaner rather than producing less
+            (<a href="{{ url_for('paper.intensity') }}">compare the two rules</a>). An intensity-sector year without output has no allowance and is shown as
+            <em>output missing</em>; at close it counts as not reported.</li>
         <li><b>Gap.</b> Emissions for the year minus the allowance. Emissions that a reviewer rejected are not counted; emissions that are unreviewed do count.</li>
         <li><b>Obligation or surplus.</b> A positive gap becomes an obligation of that many tonnes rounded <em>up</em> to whole credits. A negative gap becomes a surplus rounded <em>down</em>. One credit is one tonne of CO2e.</li>
         <li><b>Surrender.</b> The obligation is met by retiring credits the company holds, bought on the market or kept from earlier years. A retired credit can never be used again.</li>
-        <li><b>Deadline.</b> {{ grace }} days after 31 December. After it, an administrator closes the year and an immutable statement is written for each establishment: compliant, non-compliant, no figures reported, or no baseline.</li>
+        <li><b>Deadline.</b> {{ grace }} days after the compliance year ends. After it, an administrator closes the year and an immutable statement is written for each establishment: compliant, non-compliant, no figures reported, or no baseline.</li>
         <li><b>Carry-forward.</b> Credits never expire. What a company holds after meeting its obligation stays in its wallet for the next year; there is no separate balance to move.</li>
-        <li><b>Penalty.</b> A non-compliant year creates a penalty: the missing credits must still be surrendered, and a fee of {{ multiple }} × the recent market price per missing credit is recorded. Until both are cleared the company cannot offer credits for sale. It can still buy. The platform records the fee; collecting the money happens outside it.</li>
+        <li><b>Penalty.</b> A non-compliant year creates a penalty: the missing credits must still be surrendered, and a fee of {{ multiple }} × the recent market price per missing credit is recorded (default 2×, the multiple reported for the 2025 draft
+            CCTS target rules; set <code>CARBONX_PENALTY_MULTIPLE</code> to change it). Until both are cleared the company cannot offer credits for sale. It can still buy. The platform records the fee; collecting the money happens outside it.</li>
     </ol>
 </section>
 

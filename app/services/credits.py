@@ -17,6 +17,7 @@ Writers take the 'lifecycle' named write lock; each public mutating call commits
 import datetime
 import hashlib
 
+from . import fiscal
 from . import ledger
 
 GENESIS = "0" * 64
@@ -132,9 +133,11 @@ def eligibility(conn, est_id, vintage):
     rows = conn.execute(
         "SELECT c.provenance AS p, c.verification_status AS s, c.input_hash AS ih, "
         "(SELECT decision FROM Calc_Review x WHERE x.calc_id = c.calc_id ORDER BY x.review_id DESC LIMIT 1) AS d, "
-        "(SELECT input_hash FROM Calc_Review x WHERE x.calc_id = c.calc_id ORDER BY x.review_id DESC LIMIT 1) AS h "
-        "FROM Emission_Calc c WHERE c.est_id = ? AND c.origin = ? AND c.scope IN (1, 2) AND SUBSTR(c.period, 1, 4) = ?",
-        (est_id, origin, year)).fetchall()
+        "(SELECT input_hash FROM Calc_Review x WHERE x.calc_id = c.calc_id ORDER BY x.review_id DESC LIMIT 1) AS h, "
+        "c.period AS period FROM Emission_Calc c WHERE c.est_id = ? AND c.origin = ? AND c.scope IN (1, 2) AND SUBSTR(c.period, 1, 4) IN ("
+        + ",".join("?" * len(fiscal.prefixes(vintage))) + ")",
+        (est_id, origin, *fiscal.prefixes(vintage))).fetchall()
+    rows = [r for r in rows if fiscal.in_year(r["period"], vintage)]           # the compliance year (April-March in the paper version)
     total = len(rows)
     # verified means: marked verified AND the latest review verified exactly these inputs (a flag alone is not enough)
     unverified = sum(1 for r in rows if not (r["s"] == "verified" and r["d"] == "verified" and r["h"] == r["ih"]))
@@ -157,8 +160,10 @@ def eligibility(conn, est_id, vintage):
 def _evidence(conn, est_id, vintage):
     from . import compliance
     origin = compliance.source_rows(conn, est_id, vintage)[0]
-    rows = conn.execute("SELECT calc_id, input_hash FROM Emission_Calc WHERE est_id = ? AND origin = ? AND scope IN (1, 2) "
-                        "AND SUBSTR(period, 1, 4) = ? ORDER BY calc_id", (est_id, origin, str(int(vintage)))).fetchall()
+    pre = fiscal.prefixes(vintage)
+    rows = conn.execute("SELECT calc_id, input_hash, period FROM Emission_Calc WHERE est_id = ? AND origin = ? AND scope IN (1, 2) "
+                        "AND SUBSTR(period, 1, 4) IN (" + ",".join("?" * len(pre)) + ") ORDER BY calc_id", (est_id, origin, *pre)).fetchall()
+    rows = [r for r in rows if fiscal.in_year(r["period"], vintage)]
     return hashlib.sha256("|".join("%d:%s" % (r["calc_id"], r["input_hash"]) for r in rows).encode()).hexdigest()
 
 

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Peer benchmark | CarbonX{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Peer emissions benchmark</h1>
+    <p>What a building like this one usually emits, with a 90% range, from a model trained on {{ '{:,}'.format(cfg.clean_rows) }} New York City buildings (Local Law 84, {{ cfg.report_year }}).
+       <a href="/benchmark/model">How the model was built and how reliable it is.</a></p>
+</div>
+
+<div class="explainer">
+    <p><b>A review aid, not a baseline.</b> The model is NYC-trained and has not been validated for Indian establishments. Its range holds about 90% of the time overall, but much less for some building types (factories about 60%, hospitals about 45%).</p>
+    <p>{% if cap_on %}<b>The benchmark cap is on:</b> a saved benchmark limits a year's issuable surplus to the bottom of the range minus that year's emissions.
+       {% else %}Saved benchmarks are shown to reviewers and never change credits. An administrator can turn on the cap with <code>CARBONX_BENCHMARK_CAP=1</code>.{% endif %}</p>
+</div>
+
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="sheet" aria-labelledby="h-form">
+    <div class="card-header"><h2 id="h-form">Building details</h2></div>
+    <form method="post" action="/benchmark">{{ csrf() }}
+        <div class="form-group"><label for="ptype">Property type</label>
+            <select id="ptype" name="primary_property_type_self" required>{% for t in cfg.property_types %}<option {{ "selected" if form.primary_property_type_self == t }}>{{ t }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label for="borough">Borough (NYC)</label>
+            <select id="borough" name="borough"><option value="Unknown">Unknown</option>{% for b in cfg.boroughs %}<option {{ "selected" if form.borough == b }}>{{ b }}</option>{% endfor %}</select></div>
+        {% for name, f in fields.items() %}
+        <div class="form-group"><label for="{{ name }}">{{ f[0] }}{% if name != "largest_property_use_type_1" %} (optional){% endif %}</label>
+            <input id="{{ name }}" name="{{ name }}" type="number" step="any" value="{{ form.get(name, '') }}" {{ "required" if name == "largest_property_use_type_1" }}></div>
+        {% endfor %}
+        <div class="form-group"><label for="est">Save against establishment (optional)</label>
+            <select id="est" name="est_id"><option value="">Don't save</option>{% for e in ests %}<option value="{{ e.est_id }}" {{ "selected" if form.est_id == e.est_id|string }}>{{ e.est_name }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label for="year">Compliance year (named by the year it ends in)</label><input id="year" name="year" type="number" min="2000" max="2200" value="{{ form.get('year', '') }}"></div>
+        <button type="submit">Benchmark</button>
+    </form>
+</section>
+
+{% if result %}
+<section class="sheet" aria-labelledby="h-res">
+    <div class="card-header"><h2 id="h-res">Result</h2></div>
+    <div class="table-container"><table><tbody>
+        <tr><th>Expected emissions</th><td class="num">{{ '{:,.1f}'.format(result.expected_tco2e) }} t CO2e</td></tr>
+        <tr><th>90% range</th><td class="num">{{ '{:,.1f}'.format(result.lower_tco2e) }} – {{ '{:,.1f}'.format(result.upper_tco2e) }} t</td></tr>
+        {% if result.reported_tco2e is not none %}<tr><th>Recorded emissions that year</th><td class="num">{{ '{:,.1f}'.format(result.reported_tco2e) }} t</td></tr>
+        <tr><th>Comparison</th><td>{{ result.comparison }}. {{ result.review_action }}.</td></tr>{% endif %}
+        {% if result.imputed_fields %}<tr><th>Filled in with typical values</th><td class="small">{{ result.imputed_fields|join(', ') }}</td></tr>{% endif %}
+    </tbody></table></div>
+    {% if saved %}<p>Saved for this establishment and {{ saved.year|fy }}.
+        {% if saved.position.benchmark_capped %}The cap applies: {{ saved.position.surplus_t }} credits can be issued instead of {{ saved.position.surplus_uncapped_t }}.
+        {% elif cap_on %}The cap does not bind for this year.{% else %}No credits were changed.{% endif %}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if history %}
+<section class="sheet" aria-labelledby="h-hist">
+    <div class="card-header"><h2 id="h-hist">Saved benchmarks</h2></div>
+    <div class="table-container"><table><thead><tr><th>Establishment</th><th>Year</th><th class="num">Expected t</th><th class="num">Range t</th><th>By</th><th>When</th></tr></thead>
+    <tbody>{% for h in history %}<tr><td>{{ h.est_name }}</td><td>{{ h.year|fy }}</td><td class="num">{{ '{:,.1f}'.format(h.expected_tco2e) }}</td>
+        <td class="num">{{ '{:,.1f}'.format(h.lower_tco2e) }} – {{ '{:,.1f}'.format(h.upper_tco2e) }}</td><td>{{ h.created_by }}</td><td class="small">{{ h.created_at }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

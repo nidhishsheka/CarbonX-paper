@@ -18,6 +18,7 @@ from ..auth import admin_required, api_admin_required, api_login_required, login
 from ..db import get_db
 from ..services import emission_calc as EC
 from ..services import evidence_store as ES
+from ..services import fiscal
 
 api = Blueprint("accounting_api", __name__, url_prefix="/api/v1")
 pages = Blueprint("accounting_pages", __name__)
@@ -218,8 +219,9 @@ def page():
             state = None
         pg = max(request.args.get("page", 1, type=int) or 1, 1)
         rows = EC.queue(conn, est, year, state, PAGE_SIZE + 1, (pg - 1) * PAGE_SIZE)
-        years = [r[0] for r in conn.execute("SELECT DISTINCT SUBSTR(period, 1, 4) FROM Emission_Calc" + (" WHERE est_id = ?" if est else "") + " ORDER BY 1 DESC",
-                                            (est,) if est else ()).fetchall()]
+        years = sorted({str(y) for y in (fiscal.year_of_period(r[0]) for r in conn.execute(
+                            "SELECT DISTINCT period FROM Emission_Calc" + (" WHERE est_id = ?" if est else ""), (est,) if est else ()).fetchall())
+                        if y is not None}, reverse=True)
         ctx = dict(admin=admin, no_est=False, est=est, year=year, state=state, page=pg, more=len(rows) > PAGE_SIZE, rows=rows[:PAGE_SIZE], years=years,
                    counts=EC.state_counts(conn, est, year), labels=EC.STATE_LABEL, states=EC.STATES,
                    ests=[dict(r) for r in conn.execute("SELECT est_id, est_name FROM Establishment ORDER BY est_name").fetchall()] if admin else [])

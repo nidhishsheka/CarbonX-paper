@@ -1,0 +1,24 @@
+{
+  "workbook": "Baseline_Carbon_Dioxide_Emission_Database_Version_22.0.xlsx",
+  "workbook_sha256": "f2341efe03d2fce4177a4a7090b8a946a5ac5ae32b41d784882d0226f2eb4860",
+  "grid_weighted_avg_FY2025_26_incl_imports": 0.6750986831448641,
+  "station_rows": 589,
+  "baseline": "FY 2023-24",
+  "periods": [
+    "FY 2024-25",
+    "FY 2025-26"
+  ],
+  "targets": [
+    0.0,
+    0.02,
+    0.05,
+    0.1,
+    0.15
+  ],
+  "notes": [
+    "Station rows = UNIT_NO 0 in sheet 'Data'; net generation GWh converted to MWh",
+    "Absolute CO2 per station as published by CEA; data supplied by utilities",
+    "Power generation is not a CCTS obligated sector; targets are illustrative",
+    "Lower output at one station is generally met by other stations (leakage); the absolute rule credits it anyway"
+  ]
+}

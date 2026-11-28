@@ -1,0 +1,34 @@
+property_type,coverage,test_rows_pooled
+Hospital (General Medical & Surgical),0.45098039215686275,51
+Parking,0.5223367697594502,291
+Urgent Care/Clinic/Other Outpatient,0.5492957746478874,71
+Manufacturing/Industrial Plant,0.5960264900662252,453
+Museum,0.6,50
+Non-Refrigerated Warehouse,0.6148255813953488,688
+Community Center and Social Meeting Hall,0.6212121212121212,66
+Worship Facility,0.6301775147928994,338
+Self-Storage Facility,0.6588089330024814,806
+Distribution Center,0.6666666666666666,300
+Mixed Use Property,0.6903765690376569,239
+Fitness Center/Health Club/Gym,0.7272727272727273,143
+Refrigerated Warehouse,0.7283950617283951,81
+Vehicle Repair Services,0.7361111111111112,144
+Pre-school/Daycare,0.752542372881356,295
+Performing Arts,0.7976190476190477,84
+Supermarket/Grocery Store,0.8106796116504854,206
+Medical Office,0.8393782383419689,193
+Library,0.8571428571428571,126
+Retail Store,0.8609271523178808,453
+Other - Lodging/Residential,0.861244019138756,209
+Data Center,0.8680555555555556,144
+Office,0.8940625,3200
+Hotel,0.9071146245059288,1012
+Residential Care Facility,0.9197860962566845,187
+College/University,0.9290322580645162,155
+Senior Living Community,0.9303621169916435,359
+Police Station,0.9315068493150684,146
+Residence Hall/Dormitory,0.9366197183098591,142
+Multifamily Housing,0.937234134907544,23038
+Fire Station,0.9423076923076923,104
+K-12 School,0.9625722180356694,3981
+Strip Mall,0.9868421052631579,76

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Benchmark model | CarbonX{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ cfg.name }}</h1>
+    <p>Version {{ cfg.version }} &middot; {{ cfg.source }} &middot; report year {{ cfg.report_year }}</p>
+</div>
+
+<section class="sheet" aria-labelledby="h-m">
+    <div class="card-header"><h2 id="h-m">Method</h2></div>
+    <p>CatBoost regression on log(1 + t CO2e) from floor areas, property type, borough, year built, number of buildings and occupancy, with a
+       split-conformal interval at {{ '{:.0%}'.format(cfg.nominal_coverage) }} nominal coverage. Training, validation, calibration and test sets never share a property
+       ({{ cfg.partition_rows.train }} / {{ cfg.partition_rows.validation }} / {{ cfg.partition_rows.calibration }} / {{ cfg.partition_rows.test }} properties).</p>
+    <p>{{ cfg.scope }}</p>
+</section>
+
+<section class="sheet" aria-labelledby="h-acc">
+    <div class="card-header"><h2 id="h-acc">Accuracy on the published split</h2></div>
+    <div class="table-container"><table><thead><tr><th>Method</th><th class="num">MAE t</th><th class="num">RMSE t</th><th class="num">R²</th></tr></thead><tbody>
+    {% for m in cfg.metrics %}<tr><td>{{ m.model }}</td><td class="num">{{ '{:,.1f}'.format(m.MAE_tCO2e) }}</td><td class="num">{{ '{:,.1f}'.format(m.RMSE_tCO2e) }}</td><td class="num">{{ '{:.3f}'.format(m.R2) }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p>Interval coverage on that split: {{ '{:.1%}'.format(cfg.test_coverage) }}; mean width {{ '{:,.0f}'.format(cfg.mean_interval_width_tCO2e) }} t.</p>
+</section>
+
+{% if robust %}{% set st = robust.stats_over_additional_splits %}
+<section class="sheet" aria-labelledby="h-rob">
+    <div class="card-header"><h2 id="h-rob">Over {{ robust.additional_splits }} further splits</h2><p>research/nyc_repeated_splits.py; the published split is reproduced exactly.</p></div>
+    <div class="table-container"><table><tbody>
+        <tr><th>MAE</th><td class="num">{{ '{:,.1f}'.format(st.CatBoost_MAE.mean) }} ± {{ '{:,.1f}'.format(st.CatBoost_MAE.sd) }} t</td>
+            <th>R²</th><td class="num">{{ '{:.3f}'.format(st.CatBoost_R2.mean) }} ± {{ '{:.3f}'.format(st.CatBoost_R2.sd) }}</td></tr>
+        <tr><th>Coverage</th><td class="num">{{ '{:.1%}'.format(st.coverage.mean) }} ± {{ '{:.1%}'.format(st.coverage.sd) }}</td>
+            <th>Splits below 90%</th><td class="num">{{ robust.splits_with_coverage_below_nominal }} of {{ robust.additional_splits }}</td></tr>
+        <tr><th>Over-credited, point baseline</th><td class="num">{{ '{:.1%}'.format(st.Point_r0_overcredited_share.mean) }}</td>
+            <th>Over-credited, conservative baseline</th><td class="num">{{ '{:.1%}'.format(st.Conservative_r0_overcredited_share.mean) }}</td></tr>
+    </tbody></table></div>
+</section>
+{% endif %}
+
+{% if sub %}
+<section class="sheet" aria-labelledby="h-sub">
+    <div class="card-header"><h2 id="h-sub">Coverage by property type</h2><p>Pooled over all splits, types with at least 50 test rows. Coverage holds overall, not for every type.</p></div>
+    <div class="table-container"><table><thead><tr><th>Property type</th><th class="num">Coverage</th><th class="num">Test rows (pooled)</th></tr></thead><tbody>
+    {% for r in sub %}<tr><td>{{ r.property_type }}</td><td class="num">{{ '{:.0%}'.format(r.coverage|float) }}</td><td class="num">{{ r.test_rows_pooled }}</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endif %}
+
+<section class="sheet" aria-labelledby="h-lim">
+    <div class="card-header"><h2 id="h-lim">Limitations</h2></div>
+    <ul>{% for l in cfg.limitations %}<li>{{ l }}</li>{% endfor %}
+        <li>Not validated outside New York City; in CarbonX it is a review aid and, only if an administrator enables it, a cap on issuance.</li></ul>
+</section>
+{% endblock %}

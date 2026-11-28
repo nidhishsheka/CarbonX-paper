@@ -271,6 +271,7 @@ CREATE INDEX IF NOT EXISTS idx_chain_anchor_status ON Chain_Anchor(status);
 def ensure_platform_schema(conn):
     conn.executescript(PLATFORM_SCHEMA)
     conn.executescript(ANCHOR_SCHEMA)
+    conn.executescript(RESEARCH_SCHEMA)          # paper version: crediting basis, output, peer benchmark, CEA provenance
     # The built-in consumers start at "now" the first time the schema appears, and from then on never miss an event
     # (even if no worker is running yet when the first one is emitted).
     for name in ("notifications", "webhooks"):
@@ -737,6 +738,55 @@ def ensure_trading_schema(conn):
         conn.executescript("DROP TRIGGER IF EXISTS settle_credit_transaction;")
 
 
+RESEARCH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS Sector_Basis (                -- how a sector's allowance is set; sectors not listed use the absolute rule
+    sector       TEXT PRIMARY KEY,
+    basis        TEXT NOT NULL CHECK (basis IN ('absolute', 'intensity')),
+    output_unit  TEXT,
+    note         TEXT
+);
+CREATE TABLE IF NOT EXISTS Output_Record (               -- production per compliance year (intensity sectors); the latest row for a year counts
+    output_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    est_id       INTEGER NOT NULL REFERENCES Establishment(est_id),
+    year         INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2200),
+    quantity     REAL NOT NULL CHECK (quantity > 0),
+    unit         TEXT NOT NULL,
+    provenance   TEXT NOT NULL DEFAULT 'reported' CHECK (provenance IN ('reported', 'metered', 'simulated')),
+    source_ref   TEXT,
+    recorded_by  TEXT NOT NULL,
+    recorded_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_output_est_year ON Output_Record (est_id, year);
+CREATE TABLE IF NOT EXISTS Benchmark_Prediction (        -- a peer-benchmark result saved against an establishment and compliance year
+    prediction_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    est_id         INTEGER NOT NULL REFERENCES Establishment(est_id),
+    year           INTEGER NOT NULL CHECK (year BETWEEN 2000 AND 2200),
+    model_version  TEXT NOT NULL,
+    expected_tco2e REAL NOT NULL,
+    lower_tco2e    REAL NOT NULL,
+    upper_tco2e    REAL NOT NULL,
+    inputs_json    TEXT NOT NULL,
+    created_by     TEXT NOT NULL,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_benchmark_est_year ON Benchmark_Prediction (est_id, year);
+CREATE TABLE IF NOT EXISTS CEA_Station (                 -- which establishment came from which CEA station row (traceability)
+    est_id        INTEGER PRIMARY KEY REFERENCES Establishment(est_id),
+    s_no          INTEGER NOT NULL UNIQUE,
+    station_name  TEXT NOT NULL,
+    state         TEXT,
+    fuel          TEXT,
+    capacity_mw   REAL,
+    workbook_sha256 TEXT NOT NULL
+);
+"""
+
+
+def ensure_research_schema(conn):
+    """Idempotent: the paper version's tables (crediting basis, output, peer benchmark, CEA provenance)."""
+    conn.executescript(RESEARCH_SCHEMA)
+
+
 def _schema_steps(conn):
     """Everything that brings a database to the current schema, in dependency order. Idempotent."""
     ensure_wallet_system(conn)
@@ -748,13 +798,14 @@ def _schema_steps(conn):
     ensure_lifecycle(conn)
     ensure_ledger(conn)
     ensure_platform_schema(conn)
+    ensure_research_schema(conn)
 
 
 def schema_fingerprint():
     """Changes whenever any schema text changes. PostgreSQL stores the value it last migrated to, so startup can tell
     'already current' (skip: DDL takes locks) from 'needs migrating'."""
     return pgschema.fingerprint(AUTH_SCHEMA, LOGIN_SCHEMA, TRADING_SCHEMA, PLATFORM_SCHEMA, ANCHOR_SCHEMA, REPORT_LOGIC_SQL,
-                                LEDGER_SCHEMA, OPS_SCHEMA, CALC_SCHEMA, LIFECYCLE_SCHEMA, *[pgschema.TRIGGERS[k] for k in sorted(pgschema.TRIGGERS)])
+                                LEDGER_SCHEMA, OPS_SCHEMA, CALC_SCHEMA, LIFECYCLE_SCHEMA, RESEARCH_SCHEMA, *[pgschema.TRIGGERS[k] for k in sorted(pgschema.TRIGGERS)])
 
 
 def migrate_postgres(conn, force=False):
