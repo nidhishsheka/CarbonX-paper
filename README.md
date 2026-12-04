@@ -17,7 +17,7 @@
 | NYC LL84 peer benchmark (CatBoost + conformal 90% range), saved per establishment and year; model card | `/benchmark`, `/benchmark/model` | review aid only |
 | Benchmark cap on issuable surplus | `CARBONX_BENCHMARK_CAP=1` | off |
 | Penalty multiple | `CARBONX_PENALTY_MULTIPLE` | 2 (main line: 1.5) |
-| Paper experiments E1 (CEA absolute vs intensity) and E2 (benchmark over 21 splits), the faculty's scripts and data | `research/` | - |
+| Paper experiments E1 (CEA absolute vs intensity), E2 (benchmark over 21 splits), E3 (grid-wide leakage check), E4 (per-group conformal), the faculty's scripts and data | `research/` | - |
 
 ## Run the paper version (every feature)
 
@@ -30,6 +30,8 @@ CARBONX_DB=cc_full.db python3 wsgi.py                  # http://127.0.0.1:5000, 
 python3 -m app.platform.worker --db cc_full.db         # second terminal: reminders, alerts, auctions, anchoring
 python3 research/cea_intensity_experiment.py           # E1 (seconds)
 python3 research/nyc_repeated_splits.py --splits 20    # E2 (about 6 minutes)
+python3 research/cea_leakage_experiment.py             # E3 (seconds)
+python3 research/nyc_mondrian.py --splits 20           # E4 (about 6 minutes)
 python3 -m pytest tests -q                             # the suite (inherited tests run in calendar mode; see tests/conftest.py)
 ```
 
