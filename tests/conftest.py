@@ -1,5 +1,11 @@
 import os
-from app import dialect
+
+# The paper version defaults to April-March compliance years and a 2x penalty multiple. The inherited suite was written for the main
+# line's calendar years and 1.5x, so it runs in that mode; tests/test_paper_*.py cover the paper defaults explicitly.
+os.environ.setdefault("CARBONX_YEAR_START_MONTH", "1")
+os.environ.setdefault("CARBONX_PENALTY_MULTIPLE", "1.5")
+
+from app import dialect  # noqa: E402
 import re
 import sqlite3
 import sys

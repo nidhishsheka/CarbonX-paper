@@ -483,9 +483,9 @@ def test_penalty_rate_is_a_multiple_of_recent_trade_prices(conn):
     rows = conn.execute("SELECT price_per_credit p, credit_amount q FROM Credit_Transaction WHERE status='Completed' ORDER BY transaction_id DESC LIMIT 50").fetchall()
     if rows:
         vwap = sum(r["p"] * r["q"] for r in rows) / sum(r["q"] for r in rows)
-        assert rate == round(vwap * K.PENALTY_MULTIPLE, 2) and src == "recent trades"
+        assert rate == round(vwap * K.penalty_multiple(), 2) and src == "recent trades"
     else:
-        assert rate == round(K.PENALTY_FALLBACK_PRICE * K.PENALTY_MULTIPLE, 2)
+        assert rate == round(K.PENALTY_FALLBACK_PRICE * K.penalty_multiple(), 2)
 
 
 def test_compliant_and_no_report_years_carry_no_penalty(conn):

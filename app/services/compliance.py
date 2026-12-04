@@ -1,6 +1,11 @@
 """The annual neutrality cycle.
 
-Every establishment has an annual allowance (its baseline reduced by the sector's reduction policy). For each calendar year:
+Every establishment has an annual allowance. For each compliance year (fiscal.py: April-March by default in the paper version, named by
+the year it ends in; calendar years with CARBONX_YEAR_START_MONTH=1):
+
+    absolute basis   allowance = baseline x (1 - reduction)                      (the main line's rule)
+    intensity basis  allowance = baseline intensity x (1 - reduction) x output   (CCTS-style; Sector_Basis chooses per sector)
+                     with baseline intensity = baseline emissions / output in the baseline year; no output -> no allowance
 
     emissions  = scope 1 and 2 figures recorded for the year (rejected figures excluded)
     gap        = emissions - allowance
@@ -22,12 +27,23 @@ import os
 from . import auction as A
 from . import credits as C
 from . import emission_calc as EC
+from . import fiscal as FY
 from . import trading as T
 from ..platform import events
 
-GRACE_DAYS = 30                       # after 31 December, companies may still surrender for the year just ended
+GRACE_DAYS = FY.GRACE_DAYS            # after the year ends, companies may still surrender for it
 KG_PER_T = 1000.0
-PENALTY_MULTIPLE = float(os.environ.get("CARBONX_PENALTY_MULTIPLE", "1.5"))     # fee per missing credit = multiple x recent market price
+# Fee per missing credit = multiple x recent market price. Default 2: the figure reported for the 2025 draft CCTS GEI target rules
+# (twice the average traded price); confirm against the final notified rules before relying on it. Read on every use.
+DEFAULT_PENALTY_MULTIPLE = 2.0
+
+
+def penalty_multiple():
+    try:
+        m = float(os.environ.get("CARBONX_PENALTY_MULTIPLE", DEFAULT_PENALTY_MULTIPLE))
+    except ValueError:
+        return DEFAULT_PENALTY_MULTIPLE
+    return m if math.isfinite(m) and m >= 0 else DEFAULT_PENALTY_MULTIPLE
 PENALTY_FALLBACK_PRICE = 1000.0                                                  # used only while nothing has traded yet
 
 
@@ -36,7 +52,7 @@ class ComplianceError(ValueError):
 
 
 def deadline(year):
-    return datetime.date(int(year), 12, 31) + datetime.timedelta(days=GRACE_DAYS)
+    return FY.deadline(int(year))
 
 
 def _today(today):
@@ -58,18 +74,71 @@ def _year(year):
 def source_rows(conn, est_id, year):
     """The figures that count for a year. A company may feed one year from either pipeline; legacy activity records are used when any
     exist, otherwise the operating-month records, so a year is never counted twice."""
-    rows = conn.execute("SELECT calc_id, origin, kg_co2e, state FROM (" + EC._STATE_SQL + ") q "
-                        "WHERE est_id = ? AND scope IN (1, 2) AND SUBSTR(period, 1, 4) = ? ORDER BY calc_id",
-                        (est_id, str(_year(year)))).fetchall()
+    year = _year(year)
+    pre = FY.prefixes(year)
+    rows = conn.execute("SELECT calc_id, origin, kg_co2e, state, period FROM (" + EC._STATE_SQL + ") q "
+                        "WHERE est_id = ? AND scope IN (1, 2) AND SUBSTR(period, 1, 4) IN (" + ",".join("?" * len(pre)) + ") ORDER BY calc_id",
+                        (est_id, *pre)).fetchall()
+    rows = [r for r in rows if FY.in_year(r["period"], year)]
     origin = "legacy" if any(r["origin"] == "legacy" for r in rows) else "twin"
     return origin, [r for r in rows if r["origin"] == origin and r["state"] != "rejected"]
 
 
-def allowance(conn, est_id):
-    r = conn.execute("SELECT allowed_limit, baseline_emission_kg FROM Carbon_Report_View WHERE est_id = ?", (est_id,)).fetchone()
+def basis(conn, est_id):
+    """'absolute' or 'intensity', from the establishment's sector (Sector_Basis); absolute when the sector is not listed."""
+    r = conn.execute("SELECT sb.basis, sb.output_unit FROM Establishment e JOIN Sector_Basis sb ON sb.sector = e.est_type WHERE e.est_id = ?",
+                     (est_id,)).fetchone()
+    return (r["basis"], r["output_unit"]) if r is not None else ("absolute", None)
+
+
+def output(conn, est_id, year):
+    """The latest output figure recorded for a year (older rows stay as history), or None."""
+    r = conn.execute("SELECT quantity, unit, provenance FROM Output_Record WHERE est_id = ? AND year = ? ORDER BY output_id DESC LIMIT 1",
+                     (est_id, int(year))).fetchone()
+    return dict(r) if r is not None else None
+
+
+def allowance_detail(conn, est_id, year=None):
+    """The allowance for a year and how it was reached."""
+    r = conn.execute("SELECT allowed_limit, baseline_emission_kg, reduction_percent FROM Carbon_Report_View WHERE est_id = ?", (est_id,)).fetchone()
+    b = conn.execute("SELECT baseline_year FROM Current_Baseline WHERE est_id = ?", (est_id,)).fetchone()
+    kind, unit = basis(conn, est_id)
+    out = {"basis": kind, "output_unit": unit, "baseline_year": int(b["baseline_year"]) if b and b["baseline_year"] else None,
+           "baseline_output": None, "output": None, "baseline_intensity": None, "target_intensity": None, "missing": None}
     if r is None:
-        return 0.0, False
-    return float(r["allowed_limit"] or 0.0), float(r["baseline_emission_kg"] or 0.0) > 0
+        return dict(out, allowance_kg=0.0, allowance_set=False, missing="baseline")
+    base_kg, red = float(r["baseline_emission_kg"] or 0.0), float(r["reduction_percent"] or 0.0)
+    if base_kg <= 0:
+        return dict(out, allowance_kg=0.0, allowance_set=False, missing="baseline")
+    if kind != "intensity":
+        return dict(out, allowance_kg=float(r["allowed_limit"] or 0.0), allowance_set=True)
+    qb = output(conn, est_id, out["baseline_year"]) if out["baseline_year"] else None
+    qa = output(conn, est_id, year) if year is not None else None
+    out.update(baseline_output=qb["quantity"] if qb else None, output=qa["quantity"] if qa else None)
+    if not qb:
+        return dict(out, allowance_kg=0.0, allowance_set=False, missing="baseline_output")
+    ib = base_kg / float(qb["quantity"])
+    out.update(baseline_intensity=ib, target_intensity=ib * (1 - red / 100.0))
+    if not qa:
+        return dict(out, allowance_kg=0.0, allowance_set=False, missing="output")
+    return dict(out, allowance_kg=out["target_intensity"] * float(qa["quantity"]), allowance_set=True)
+
+
+def allowance(conn, est_id, year=None):
+    d = allowance_detail(conn, est_id, year)
+    return d["allowance_kg"], d["allowance_set"]
+
+
+def _benchmark_cap(conn, est_id, year, emissions_kg):
+    """Opt-in (CARBONX_BENCHMARK_CAP=1): the most credits a year's surplus may justify given the latest peer benchmark saved for that
+    establishment and year: floor((benchmark lower bound - emissions) / 1000). None when off or when no benchmark exists."""
+    if os.environ.get("CARBONX_BENCHMARK_CAP", "0") != "1":
+        return None
+    r = conn.execute("SELECT lower_tco2e FROM Benchmark_Prediction WHERE est_id = ? AND year = ? ORDER BY prediction_id DESC LIMIT 1",
+                     (est_id, int(year))).fetchone()
+    if r is None:
+        return None
+    return max(0, int(math.floor((float(r["lower_tco2e"]) * KG_PER_T - emissions_kg) / KG_PER_T + 1e-9)))
 
 
 def position(conn, est_id, year, today=None):
@@ -79,10 +148,14 @@ def position(conn, est_id, year, today=None):
     origin, rows = source_rows(conn, est_id, year)
     emissions = sum(float(r["kg_co2e"]) for r in rows)
     verified = sum(float(r["kg_co2e"]) for r in rows if r["state"] == "verified")
-    allow, allow_set = allowance(conn, est_id)
+    detail = allowance_detail(conn, est_id, year)
+    allow, allow_set = detail["allowance_kg"], detail["allowance_set"]
     gap = emissions - allow
-    obligation = int(math.ceil(gap / KG_PER_T - 1e-9)) if gap > 0 else 0
-    surplus = int(math.floor(-gap / KG_PER_T + 1e-9)) if gap < 0 else 0
+    countable = allow_set or detail["missing"] == "baseline"     # main-line behaviour when there is no baseline; nothing while output is missing
+    obligation = int(math.ceil(gap / KG_PER_T - 1e-9)) if gap > 0 and countable else 0
+    surplus_uncapped = int(math.floor(-gap / KG_PER_T + 1e-9)) if gap < 0 and countable else 0
+    cap = _benchmark_cap(conn, est_id, year, emissions) if surplus_uncapped > 0 else None
+    surplus = min(surplus_uncapped, cap) if cap is not None else surplus_uncapped
     surrendered = int(conn.execute("SELECT COALESCE(SUM(quantity), 0) FROM Compliance_Surrender WHERE est_id = ? AND year = ?", (est_id, year)).fetchone()[0])
     remaining = max(0, obligation - surrendered)
     free, held = C.free_units(conn, est_id), C.balance(conn, est_id)["held"]
@@ -92,22 +165,24 @@ def position(conn, est_id, year, today=None):
     due = deadline(year)
     if st is not None:
         status = st["status"]
-    elif not rows and not allow_set:
+    elif not rows and not allow_set and detail["missing"] == "baseline":
         status = "no_baseline"
     elif not rows:
         status = "no_report" if today > due else "no_data"
     elif not allow_set:
-        status = "no_baseline"
+        status = "no_output" if detail["missing"] in ("output", "baseline_output") else "no_baseline"
     elif remaining == 0:
         status = "neutral"
     else:
         status = "overdue" if today > due else "open"
-    return {"est_id": est_id, "year": year, "origin": origin, "records": len(rows), "emissions_kg": emissions, "verified_kg": verified,
+    return {"est_id": est_id, "year": year, "year_label": FY.label(year), "origin": origin,
+            "basis": detail["basis"], "allowance_detail": detail, "surplus_uncapped_t": surplus_uncapped,
+            "benchmark_capped": surplus < surplus_uncapped, "records": len(rows), "emissions_kg": emissions, "verified_kg": verified,
             "unverified_kg": max(0.0, emissions - verified), "verified_share": (verified / emissions) if emissions else 1.0,
             "allowance_kg": allow, "allowance_set": allow_set, "gap_kg": gap, "obligation_t": obligation, "surplus_t": surplus,
             "surrendered_t": surrendered, "remaining_t": remaining, "held_t": held, "free_t": free, "to_buy_t": max(0, remaining - free),
             "issued_t": issued, "pending_t": pending, "unissued_surplus_t": max(0, surplus - issued - pending),
-            "deadline": due.isoformat(), "deadline_label": f"{due.day} {due:%b %Y}", "days_left": (due - today).days, "year_ended": today > datetime.date(year, 12, 31),
+            "deadline": due.isoformat(), "deadline_label": f"{due.day} {due:%b %Y}", "days_left": (due - today).days, "year_ended": today > FY.end(year),
             "status": status, "closed": st is not None, "statement": dict(st) if st else None,
             "changed_since_close": bool(st is not None and abs(emissions - float(st["emissions_kg"])) > 1.0)}
 
@@ -121,7 +196,7 @@ def surrender(conn, est_id, year, quantity, actor, today=None):
         raise ComplianceError("quantity must be a whole number of credits")
     if quantity <= 0:
         raise ComplianceError("quantity must be at least 1")
-    if year > today.year:
+    if year > FY.current(today):
         raise ComplianceError("a year can only be settled once it has begun")
     with C._Tx(conn):
         pos = position(conn, est_id, year, today)
@@ -159,9 +234,11 @@ def close_year(conn, year, actor, today=None):
             if p["closed"]:
                 out["already"] += 1
                 continue
-            if not p["allowance_set"]:
+            if not p["allowance_set"] and p["status"] == "no_output":
+                status = "no_report"                   # an intensity sector that never reported its output has not reported
+            elif not p["allowance_set"] and p["allowance_detail"]["missing"] == "baseline":
                 status = "no_baseline"
-            elif not p["records"]:
+            elif not p["allowance_set"] or not p["records"]:
                 status = "no_report"
             else:
                 status = "compliant" if p["remaining_t"] == 0 else "non_compliant"
@@ -181,12 +258,12 @@ def close_year(conn, year, actor, today=None):
 
 
 def penalty_rate(conn):
-    """Fee per missing credit: PENALTY_MULTIPLE x the volume-weighted price of the last 50 completed trades (or of a fallback until something trades)."""
+    """Fee per missing credit: penalty_multiple() x the volume-weighted price of the last 50 completed trades (or of a fallback until something trades)."""
     rows = conn.execute("SELECT price_per_credit AS p, credit_amount AS q FROM Credit_Transaction WHERE status = 'Completed' ORDER BY transaction_id DESC LIMIT 50").fetchall()
     vol = sum(float(r["q"]) for r in rows)
     if vol > 0:
-        return round(sum(float(r["p"]) * float(r["q"]) for r in rows) / vol * PENALTY_MULTIPLE, 2), "recent trades"
-    return round(PENALTY_FALLBACK_PRICE * PENALTY_MULTIPLE, 2), "default price (nothing has traded yet)"
+        return round(sum(float(r["p"]) * float(r["q"]) for r in rows) / vol * penalty_multiple(), 2), "recent trades"
+    return round(PENALTY_FALLBACK_PRICE * penalty_multiple(), 2), "default price (nothing has traded yet)"
 
 
 def _penalty_view(r):
@@ -257,7 +334,7 @@ def overview(conn, year, today=None):
     for e in conn.execute("SELECT est_id, est_name FROM Establishment ORDER BY est_name").fetchall():
         p = position(conn, e["est_id"], year, today)
         rows.append(dict(p, est_name=e["est_name"]))
-    order = {"overdue": 0, "non_compliant": 1, "no_report": 2, "open": 3, "no_baseline": 4, "no_data": 5, "neutral": 6, "compliant": 7}
+    order = {"overdue": 0, "non_compliant": 1, "no_report": 2, "no_output": 3, "open": 3, "no_baseline": 4, "no_data": 5, "neutral": 6, "compliant": 7}
     rows.sort(key=lambda r: (order.get(r["status"], 9), -r["remaining_t"], r["est_name"]))
     return rows
 
@@ -268,17 +345,21 @@ def statements(conn, est_id):
 
 def years(conn, est_id=None, today=None):
     """Years worth showing: from the first year with figures to the current year, newest first."""
-    first = conn.execute("SELECT MIN(SUBSTR(period, 1, 4)) FROM Emission_Calc" + (" WHERE est_id = ?" if est_id else ""), (est_id,) if est_id else ()).fetchone()[0]
-    now = _today(today).year
-    lo = int(first) if first and str(first).isdigit() else now
+    found = [FY.year_of_period(r[0]) for r in conn.execute("SELECT DISTINCT period FROM Emission_Calc" + (" WHERE est_id = ?" if est_id else ""),
+                                                             (est_id,) if est_id else ()).fetchall()]
+    found = [y for y in found if y is not None]
+    now = FY.current(_today(today))
+    lo = min(found) if found else now
     return list(range(now, min(lo, now) - 1, -1))
 
 
 def focus_year(conn, est_id, today=None):
     """The year that describes an establishment's standing now: the latest year (not in the future) that has figures, else this year."""
-    now = max(2000, min(2200, _today(today).year))                  # a clock far outside real dates must not raise
-    last = conn.execute("SELECT MAX(SUBSTR(period, 1, 4)) FROM Emission_Calc WHERE est_id = ? AND SUBSTR(period, 1, 4) <= ?", (est_id, str(now))).fetchone()[0]
-    return int(last) if last and str(last).isdigit() else now
+    now = max(2000, min(2200, FY.current(_today(today))))           # a clock far outside real dates must not raise
+    found = [FY.year_of_period(r[0]) for r in conn.execute("SELECT DISTINCT period FROM Emission_Calc WHERE est_id = ? AND SUBSTR(period, 1, 4) <= ?",
+                                                             (est_id, str(now))).fetchall()]
+    found = [y for y in found if y is not None and y <= now]
+    return max(found) if found else now
 
 
 def annual_view(conn, est_id, today=None):
@@ -354,7 +435,8 @@ def reminders_due(conn, today=None):
     (60/30/14/7/1 days left, or 'overdue'). The caller remembers which milestones were sent."""
     today = _today(today)
     out = []
-    for year in (today.year - 1, today.year):
+    cur = FY.current(today)
+    for year in (cur - 1, cur):
         if not 2000 <= year <= 2200:
             continue
         left = (deadline(year) - today).days

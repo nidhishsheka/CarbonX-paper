@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Output | CarbonX{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Production output</h1>
+    <p>Sectors credited by intensity need their output for every compliance year, and for the baseline year. Without it a year has no allowance and shows as <em>output missing</em>.</p>
+    <p class="small muted">{{ fiscal_note() }} Recording a new figure for a year keeps the old one as history; the latest counts. A closed year can no longer change.</p>
+</div>
+
+{% if admin %}
+<form class="inline-form" method="get" action="/output">
+    <label for="e">Establishment</label>
+    <select id="e" name="est_id" onchange="this.form.submit()"><option value="">Choose…</option>{% for x in ests %}<option value="{{ x.est_id }}" {{ "selected" if x.est_id == est }}>{{ x.est_name }}</option>{% endfor %}</select>
+    <noscript><button type="submit">Show</button></noscript>
+</form>
+{% endif %}
+
+{% if est %}
+<section class="sheet" aria-labelledby="h-new">
+    <div class="card-header"><h2 id="h-new">Record output</h2>
+        <p>This establishment's sector uses the <b>{{ basis }}</b> rule{% if basis == "absolute" %}, so output does not change its allowance{% endif %}.</p></div>
+    <form method="post" action="/output">{{ csrf() }}
+        <input type="hidden" name="est_id" value="{{ est }}">
+        <div class="form-group"><label for="year">Compliance year (named by the year it ends in)</label><input id="year" name="year" type="number" min="2000" max="2200" required placeholder="2026"></div>
+        <div class="form-group"><label for="quantity">Quantity</label><input id="quantity" name="quantity" type="number" step="any" min="0" required></div>
+        <div class="form-group"><label for="unit">Unit</label><input id="unit" name="unit" required maxlength="40" value="{{ unit or '' }}"></div>
+        <div class="form-group"><label for="source_ref">Source (optional)</label><input id="source_ref" name="source_ref" maxlength="200"></div>
+        <button type="submit">Record</button>
+    </form>
+</section>
+
+<section class="sheet" aria-labelledby="h-hist">
+    <div class="card-header"><h2 id="h-hist">Recorded output</h2></div>
+    {% if rows %}<div class="table-container"><table>
+        <thead><tr><th>Year</th><th class="num">Quantity</th><th>Unit</th><th>Provenance</th><th>Source</th><th>Recorded by</th><th>When</th></tr></thead>
+        <tbody>{% for r in rows %}<tr><td>{{ r.year|fy }}</td><td class="num">{{ '{:,.1f}'.format(r.quantity) }}</td><td>{{ r.unit }}</td><td>{{ r.provenance }}</td>
+            <td class="small">{{ r.source_ref or '' }}</td><td>{{ r.recorded_by }}</td><td class="small">{{ r.recorded_at }}</td></tr>{% endfor %}</tbody>
+    </table></div>{% else %}<p class="muted">No output recorded yet.</p>{% endif %}
+</section>
+{% elif not admin %}
+<section class="sheet"><p>Your account is not linked to an establishment yet.</p></section>
+{% endif %}
+{% endblock %}

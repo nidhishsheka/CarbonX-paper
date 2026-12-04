@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
-{% block title %}Compliance {{ year }}{% endblock %}
+{% block title %}Compliance {{ year|fy }}{% endblock %}
 {% macro pill(s) %}<span class="state state-{{ s }}">{{ labels[s] }}</span>{% endmacro %}
 {% block content %}
 <div class="page-header">
-    <h1>Carbon neutrality, {{ year }}</h1>
+    <h1>Carbon neutrality, {{ year|fy }}</h1>
     <p>Every company must end the year carbon neutral. Emissions above the year's allowance are covered by surrendering credits, bought on the market if you don't hold enough. A surplus is kept: credits never expire, so what you don't need carries into next year.</p>
+    <p class="small muted">{{ fiscal_note() }}</p>
 </div>
 
 <form class="inline-form" method="get" action="/compliance">
     <label for="y" class="visually-hidden">Year</label>
-    <select id="y" name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {{ "selected" if y == year }}>{{ y }}</option>{% endfor %}</select>
+    <select id="y" name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {{ "selected" if y == year }}>{{ y|fy }}</option>{% endfor %}</select>
     <noscript><button type="submit">Show</button></noscript>
 </form>
 
@@ -50,13 +51,14 @@
 {% else %}
 <section class="sheet" aria-labelledby="h-st">
     <div class="card-header"><h2 id="h-st">Your position {{ pill(p.status) }}</h2>
-        <p>{% if p.status == "no_baseline" %}Your establishment has no baseline, so no allowance can be calculated.
+        <p>{% if p.status == "no_output" %}Your sector's allowance depends on output, and no output is recorded for {{ year|fy }}{% if p.allowance_detail.missing == "baseline_output" %} (or for the baseline year){% endif %}. <a href="/output">Record output</a>.
+        {% elif p.status == "no_baseline" %}Your establishment has no baseline, so no allowance can be calculated.
            {% elif p.status in ("no_data", "no_report") %}No emission figures are recorded for {{ year }}. A year with no figures is not neutral: record your <a href="/add_activity">activities</a> or <a href="/operations">operations</a>.
-           {% elif p.surplus_t and p.obligation_t == 0 %}You emitted {{ p.surplus_t }} t less than your allowance. Nothing to surrender; the surplus can be issued as credits and sold or kept.
+           {% elif p.surplus_t and p.obligation_t == 0 %}You emitted {{ p.surplus_uncapped_t }} t less than your allowance.{% if p.benchmark_capped %} The peer benchmark caps what can be issued at {{ p.surplus_t }} credits.{% endif %} Nothing to surrender; the surplus can be issued as credits and sold or kept.
            {% elif p.remaining_t == 0 %}Your {{ year }} obligation of {{ p.obligation_t }} credits is covered. You are carbon neutral for the year.
            {% else %}You emitted more than your allowance. <b>{{ p.remaining_t }} credits</b> still need to be surrendered by <b>{{ p.deadline_label }}</b> ({{ p.days_left }} day{{ "" if p.days_left == 1 else "s" }} {{ "left" if p.days_left >= 0 else "ago" }}).{% endif %}</p></div>
     <div class="table-container"><table><tbody>
-        <tr><th>Emissions recorded</th><td>{{ '{:,.1f}'.format(p.emissions_kg / 1000) }} t</td><th>Annual allowance</th><td>{{ '{:,.1f}'.format(p.allowance_kg / 1000) }} t</td></tr>
+        <tr><th>Emissions recorded</th><td>{{ '{:,.1f}'.format(p.emissions_kg / 1000) }} t</td><th>Annual allowance</th><td>{{ '{:,.1f}'.format(p.allowance_kg / 1000) }} t{% if p.basis == "intensity" and p.allowance_detail.allowance_set %}<br><span class="small muted">intensity rule: {{ '{:,.4g}'.format(p.allowance_detail.target_intensity) }} kg per unit &times; {{ '{:,.0f}'.format(p.allowance_detail.output) }} units</span>{% endif %}</td></tr>
         <tr><th>Credits owed</th><td>{{ p.obligation_t }}</td><th>Already surrendered</th><td>{{ p.surrendered_t }}</td></tr>
         <tr><th>Still to surrender</th><td><b>{{ p.remaining_t }}</b></td><th>Credits you hold, free</th><td>{{ p.free_t }}</td></tr>
         <tr><th>Evidence</th><td colspan="3">{{ '%d'|format(p.verified_share * 100) }}% of the emissions are verified.{% if p.unverified_kg %} <a href="/accounting?year={{ year }}">Review the rest</a>: unverified figures still count against you.{% endif %}</td></tr>

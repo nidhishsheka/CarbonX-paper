@@ -332,4 +332,4 @@ label button.tip, h2 button.tip, h3 button.tip { display: inline-flex; align-ite
 .state-neutral, .state-compliant { color: var(--verified); background: var(--verified-wash); }
 .state-open, .state-no_data { color: var(--accent); background: var(--accent-wash); }
 .state-overdue, .state-non_compliant, .state-no_report { color: var(--fault); background: var(--fault-wash); }
-.state-no_baseline { color: var(--legacy); background: var(--legacy-wash); }
+.state-no_baseline, .state-no_output { color: var(--legacy); background: var(--legacy-wash); }
