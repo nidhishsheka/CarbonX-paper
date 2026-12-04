@@ -43,7 +43,7 @@ def comparison(conn, year, est_ids=None):
         intensity_t = (p["allowance_kg"] - emis) / 1000.0
         out.append({"est_id": r["est_id"], "name": r["est_name"], "location": r["location"], "baseline_year": d["baseline_year"],
                     "i_base": d["baseline_intensity"], "i_target": d["target_intensity"], "i_actual": emis / d["output"],
-                    "output_change": d["output"] / d["baseline_output"] - 1, "intensity_t": intensity_t, "absolute_t": absolute_t,
+                    "output_change": d["output"] / d["baseline_output"] - 1, "output": d["output"], "baseline_output": d["baseline_output"], "intensity_t": intensity_t, "absolute_t": absolute_t,
                     "output_effect_t": absolute_t - intensity_t, "status": p["status"], "surplus_t": p["surplus_t"],
                     "obligation_t": p["obligation_t"]})
     s = {"n": len(out), "abs_surplus": sum(x["absolute_t"] > 0 for x in out), "int_surplus": sum(x["intensity_t"] > 0 for x in out),
