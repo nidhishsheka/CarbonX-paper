@@ -59,7 +59,7 @@ def load_clean(path, year=None):
     return d, chosen
 
 
-def run_split(d, seeds, tune=True, fixed=None):
+def run_split(d, seeds, tune=True, fixed=None, return_parts=False):
     X = d[NUMS + CATS].copy()
     X[CATS] = X[CATS].fillna('Unknown').astype(str)
     y = np.log1p(d.total_location_based_ghg.to_numpy())
@@ -124,6 +124,11 @@ def run_split(d, seeds, tune=True, fixed=None):
             row[f'{tag}_under_t'] = float(np.maximum(truth - est, 0).sum())
     sub = pd.DataFrame({'property_type': d.primary_property_type_self.iloc[test].fillna('Unknown').values,
                         'inside': inside, 'seeds': row['seeds']})
+    if return_parts:                               # for nyc_mondrian.py: the same fitted model's calibration and test predictions
+        ptype = d.primary_property_type_self.fillna('Unknown')
+        parts = {'y_cal': y[cal], 'pred_cal': m.predict(X.iloc[cal]), 'type_cal': ptype.iloc[cal].values,
+                 'y_test': y[test], 'pred_test': lp, 'type_test': ptype.iloc[test].values, 'q_marginal': q}
+        return row, sub, parts
     return row, sub
 
 

@@ -1,0 +1,77 @@
+{
+  "report_year": 2024,
+  "additional_splits": 20,
+  "min_calibration_per_type": 30,
+  "alpha": 0.1,
+  "overall": {
+    "marginal_inside": {
+      "mean": 0.8979485776805254,
+      "sd": 0.010608319837726707
+    },
+    "marginal_width": {
+      "mean": 898.4478674459106,
+      "sd": 56.20656045951693
+    },
+    "marginal_over_share": {
+      "mean": 0.0574671772428884,
+      "sd": 0.005801551990138007
+    },
+    "marginal_under10_t": {
+      "mean": 108911.75718701472,
+      "sd": 5364.176496301023
+    },
+    "marginal_pooled_inside": {
+      "mean": 0.7410155603261875,
+      "sd": 0.035209957809202455
+    },
+    "marginal_large_inside": {
+      "mean": 0.9358967926880505,
+      "sd": 0.009301426574631882
+    },
+    "mondrian_inside": {
+      "mean": 0.9008205689277897,
+      "sd": 0.011506596059022756
+    },
+    "mondrian_width": {
+      "mean": 949.336781460022,
+      "sd": 76.6880764305308
+    },
+    "mondrian_over_share": {
+      "mean": 0.05905361050328227,
+      "sd": 0.007716981786386627
+    },
+    "mondrian_under10_t": {
+      "mean": 108737.36188332383,
+      "sd": 5316.9909205866215
+    },
+    "mondrian_pooled_inside": {
+      "mean": 0.8949894503778687,
+      "sd": 0.0316318751790734
+    },
+    "mondrian_large_inside": {
+      "mean": 0.9021441577583031,
+      "sd": 0.010618500163223077
+    }
+  },
+  "types_with_50plus_pooled_test_rows": 33,
+  "types_below_85pct": {
+    "marginal": 18,
+    "mondrian": 8
+  },
+  "worst_type_coverage": {
+    "marginal": [
+      "Hospital (General Medical & Surgical)",
+      0.45098039215686275
+    ],
+    "mondrian": [
+      "Urgent Care/Clinic/Other Outpatient",
+      0.7605633802816901
+    ]
+  },
+  "types_with_own_width_in_every_split": [
+    "K-12 School",
+    "Multifamily Housing",
+    "Office"
+  ],
+  "pooled_types_count": 64
+}

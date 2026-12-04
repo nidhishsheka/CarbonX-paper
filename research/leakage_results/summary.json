@@ -1,0 +1,31 @@
+{
+  "workbook_sha256": "f2341efe03d2fce4177a4a7090b8a946a5ac5ae32b41d784882d0226f2eb4860",
+  "baseline": "FY 2023-24",
+  "period": "FY 2025-26",
+  "target": 0.02,
+  "total_supply_MWh": {
+    "2024": 1654543252.9871817,
+    "2026": 1761280449.2496135
+  },
+  "total_supply_change": 0.06451157808641383,
+  "supply_reconciliation_residual_MWh": 3155870.1565972418,
+  "abs_surplus_stations": 141,
+  "generation_given_up_by_abs_surplus_stations_MWh": 108030944.43589719,
+  "generation_gained_by_other_fossil_stations_MWh": 86292470.2843692,
+  "net_change_other_fossil_stations_MWh": 80422632.31457551,
+  "new_fossil_stations_since_baseline": 14,
+  "new_fossil_stations_generation_MWh": 35335116.39598216,
+  "fossil_fleet_generation_change": -0.021983632228289696,
+  "fossil_fleet_CO2_t": {
+    "2024": 1188048398.21554,
+    "2026": 1171559121.6007218
+  },
+  "fossil_fleet_CO2_change_t": -16489276.614818096,
+  "fossil_fleet_intensity_t_per_MWh": {
+    "2024": 0.9641975986193025,
+    "2026": 0.9721874245424718
+  },
+  "credits_issued_absolute_t": 85091897.49564564,
+  "credits_issued_intensity_t": 7277802.671184012,
+  "abs_surplus_stations_CO2_change_t": -101463827.04210286
+}

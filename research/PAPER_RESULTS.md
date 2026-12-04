@@ -6,6 +6,8 @@ Every number here comes from a script in this repository. Re-run the scripts to 
 |---|---|---|---|
 | E1 Absolute vs intensity baselines on CEA stations | `research/cea_intensity_experiment.py` | `research/intensity_results/` | ~2 s |
 | E2 Robustness of the NYC peer benchmark (repeated splits) | `research/nyc_repeated_splits.py --splits 20` | `research/robustness_results/` | ~6 min |
+| E3 Where the "reduced" generation went (whole grid) | `research/cea_leakage_experiment.py` | `research/leakage_results/` | ~3 s |
+| E4 Per-group (Mondrian) conformal intervals | `research/nyc_mondrian.py --splits 20` | `research/mondrian_results/` | ~6 min |
 | Original single-split benchmark (faculty) | `research/train_government.py` | `research/government_results/` | ~20 s |
 
 Data: CEA CO2 Baseline Database for the Indian Power Sector v22.0 (SHA-256 `f2341efe…eb4860`), and NYC LL84
@@ -64,6 +66,36 @@ neutrality cycle, issuance eligibility, report, risk score and agent all read th
 - CEA station data are supplied by the utilities. The CEA disclaimer limits use to "general information,
   planning and policy analysis".
 
+## E3. The credited "reductions" reappeared elsewhere on the grid
+
+**Setup.** This uses the same workbook and the same years. The supply side covers every station row, grouped by fuel, plus the
+grid totals for renewables, imports and captive power from sheet *Results*. These add up to the published change in total supply
+to within 3.2 TWh (0.2%). The target is r = 2%.
+
+**Results** (`leakage_results/summary.json`, `fig_supply_change.png`):
+
+| FY 2023-24 → FY 2025-26 | Value |
+|---|---|
+| Total supply (incl. renewables, imports, captive) | +6.5% (1,655 → 1,761 TWh) |
+| Change by source | renewables +84.8 TWh, hydro +33.2, nuclear +6.5, imports +3.8, captive +2.5; coal −18.1, gas −5.4, lignite −3.5 |
+| Generation given up by the 141 stations in absolute-rule surplus | 108.0 TWh |
+| Generation gained by every other fossil station (14 new since the baseline included) | 86.3 TWh |
+| CO₂ change of those 141 stations | −101.5 Mt |
+| CO₂ change of the whole fossil fleet | **−16.5 Mt** (1,188 → 1,172 Mt) |
+| Credits issued under the absolute rule | **85.1 Mt**, 5.2× the fleet's actual reduction |
+| Credits issued under the intensity rule | **7.3 Mt**, below the fleet's actual reduction |
+| Fleet CO₂ intensity | 0.964 → 0.972 t/MWh (slightly dirtier) |
+
+**Reading.** India's power demand grew. The fossil fleet's output fell only 2.2%, because renewables and hydro took most of the
+growth. Within the fleet, generation moved between stations: the stations the absolute rule rewards gave up 108 TWh, while other
+fossil stations gained 86 TWh. The absolute rule therefore issues credits for 85 Mt when the atmosphere saw 16.5 Mt less from the
+fleet. Most of what it credits came back as other stations' emissions. The intensity rule issues less than the observed fleet
+reduction.
+
+**Limits.** This is aggregate accounting. Without dispatch data it cannot say *which* station's output replaced which. Hydro
+depends on rainfall, and two years is a short window. The claim is that the absolute rule's credits exceed the fleet's observed
+reduction five-fold. It is not a causal estimate of leakage.
+
 ## E2. The peer benchmark over 21 property-disjoint splits
 
 **Setup.** The pipeline is identical to `train_government.py`: same cleaning (12,183 properties), the same
@@ -97,6 +129,37 @@ split-conformal 90% interval. The published split (seeds 42/43/44) is **reproduc
 - The conservative baseline cuts over-crediting about eightfold, but under-credits real reductions by
   roughly 60% more tonnes. That trade-off is a design choice and should be presented as one.
 
+## E4. One interval width per group instead of one for all
+
+**Setup.** This uses the same 21 splits and the same fitted model as E2. Split-conformal prediction gives a 90% guarantee *on
+average over all buildings* (marginal). Mondrian conformal prediction (Vovk et al., 2005) calibrates a separate width per group,
+so the guarantee holds within each group.
+
+**Calibrating each type on its own is not possible with this data.** Only three types (Multifamily Housing, K-12 School,
+Office) have at least 30 calibration buildings in every split, and Hotel has that in 13 of 21. The groups are therefore those
+large types, each with its own width, and **one pooled group for the 64 smaller types**, with its own width.
+
+**Results** (mean ± sd over 20 further splits; `mondrian_results/summary.json`, `per_type.csv`, `fig_coverage_by_type.png`):
+
+| | One width (E2) | Width per group |
+|---|---|---|
+| Overall coverage | 89.8% ± 1.1% | 90.1% ± 1.2% |
+| Coverage, pooled small types | **74.1% ± 3.5%** | **89.5% ± 3.2%** |
+| Coverage, large types | 93.6% ± 0.9% | 90.2% ± 1.1% |
+| Types (≥ 50 pooled test rows) below 85% | 18 of 33 | 8 of 33 |
+| Worst type | Hospital 45% | Urgent care 76% (Hospital 78%) |
+| Manufacturing/industrial plants | 60% | 79% |
+| Mean interval width | 898 t | 949 t (+6%) |
+| Over-credited share, conservative baseline, 0% true reduction | 5.7% | 5.9% |
+
+**Reading.** One shared width hides a split: large residential and school buildings are over-covered (94–96%), while
+heterogeneous types such as hospitals, parking, clinics and factories are badly under-covered. Calibrating per group restores
+nominal coverage for the pooled group as a whole. It roughly halves the shortfall for the worst types, at a 6% average cost in
+width and with no loss in the over-crediting protection. A gap remains *within* the pool: hospitals and factories still sit near
+78–79%, because the pool mixes easy and hard types. Closing it needs more calibration data per type (more years, or a larger
+calibration share) or a difficulty-scaled score. For an Indian deployment, the lesson is that per-type validity has to be shown,
+not assumed.
+
 **In the app.** `/benchmark` runs the model and can save the result against an establishment and compliance year
 (`Benchmark_Prediction`). `/benchmark/model` shows this table and the per-type coverage. With `CARBONX_BENCHMARK_CAP=1`,
 a saved benchmark caps that year's *issuable surplus* at floor((lower bound − emissions) / 1 t). It never changes a
@@ -123,6 +186,9 @@ Columbia CGEP, *India* (energypolicy.columbia.edu/publications/india/).
 
 - **E1** uses one country's power sector, two compliance years, station-level totals and utility-reported
   data. It measures how much credit each rule assigns; it cannot measure true abatement.
+- **E3** is aggregate accounting over two fiscal years without dispatch data. It bounds what the credits could
+  represent; it is not a causal estimate of leakage.
+- **E4** gives a per-group guarantee for the large types and for the pooled small types as a whole, not for each small type.
 - **E2** is cross-sectional, for one year and one city, using self-reported data. It has no future-year
   test, and coverage is marginal only.
 - Credits in the app are simulated. There is no registry, verifier or approved methodology.
